@@ -1,0 +1,360 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Suivi poids</title>
+<meta name="theme-color" content="#0b4a3f">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f4f6f3,#0e1513);--card:light-dark(#fff,#16201d);--ink:light-dark(#13201c,#e8efec);--mut:light-dark(#5d6b66,#94a39d);--line:light-dark(#dfe5e2,#26332f);--main:#0b4a3f;--ac:#ff6f59;--ok:#1f9d6b;--warn:#d4a017}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow-x:clip;padding-bottom:calc(76px + env(safe-area-inset-bottom))}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+button,input,select,textarea{font:inherit;color:inherit}
+input,select,textarea{font-size:16px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg);width:100%}
+button{cursor:pointer;min-height:44px;border:0;border-radius:10px;padding:0 14px;background:var(--line)}
+button:focus-visible,input:focus-visible{outline:3px solid var(--ac);outline-offset:2px}
+.card{background:var(--card);border-radius:16px;padding:16px;margin:12px;border:1px solid var(--line)}
+h2{font-size:18px;margin:0 0 10px}
+.mut{color:var(--mut);font-size:14px}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+label{display:block;font-size:14px;color:var(--mut);margin-bottom:4px}
+.view{display:none}.view.on{display:block}
+</style>
+</head>
+<body>
+
+<style>
+header{background:var(--main);color:#fff;padding:calc(14px + env(safe-area-inset-top)) 16px 20px}
+header .top{display:flex;justify-content:space-between;align-items:center;gap:8px}
+header button{background:rgba(255,255,255,.14);color:#fff;min-width:44px}
+#dlab{font-weight:600;text-align:center;flex:1}
+.big{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:16px;text-align:center}
+.big b{display:block;font-size:30px;line-height:1.1}
+.big span{font-size:13px;opacity:.8}
+.bar{height:12px;background:rgba(255,255,255,.18);border-radius:8px;margin-top:16px;overflow:hidden}
+.bar i{display:block;height:100%;background:var(--ac);width:0}
+#hsub{font-size:14px;opacity:.9;margin-top:8px}
+</style>
+<header>
+  <div class="top">
+    <button id="prev" aria-label="Jour précédent">‹</button>
+    <div id="dlab">Aujourd'hui</div>
+    <button id="next" aria-label="Jour suivant">›</button>
+  </div>
+  <div class="big">
+    <div><b id="hW">–</b><span>poids actuel (kg)</span></div>
+    <div><b id="hL">–</b><span>perdus</span></div>
+    <div><b id="hR">–</b><span>restants</span></div>
+  </div>
+  <div class="bar"><i id="hBar"></i></div>
+  <div id="hsub"></div>
+</header>
+
+<style>
+.alert{background:#b3261e;color:#fff;border-color:#b3261e;display:none}
+.alert.on{display:block}
+.plan p{margin:4px 0}
+.plan b{color:var(--ac)}
+.tog{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.tog button{background:var(--bg);border:1px solid var(--line)}
+.tog button[aria-pressed=true]{background:var(--ok);color:#fff;border-color:var(--ok)}
+.step{display:flex;align-items:center;gap:8px}
+.step button{width:44px;padding:0;font-size:22px}
+.step output{flex:1;text-align:center;font-size:22px;font-weight:600}
+.fld{margin-top:14px}
+.score{font-size:28px;font-weight:700;color:var(--ok)}
+.saved{font-size:13px;color:var(--ok);opacity:0;transition:opacity .3s}
+.saved.on{opacity:1}
+</style>
+
+<section id="v-jour" class="view on">
+  <div class="card alert" id="bpAlert"><b>Tension ≥ 180/120.</b> Refais une mesure après une minute. Si elle reste aussi élevée, demande immédiatement une évaluation médicale. En cas de douleur thoracique, d'essoufflement important, de faiblesse brutale ou de trouble de la parole ou de la vision, appelle les urgences sans attendre.</div>
+
+  <div class="card plan">
+    <h2>Programme du jour</h2>
+    <p><b>Sport (après le Fajr) :</b> <span id="pSport"></span></p>
+    <p class="mut" id="pPhase"></p>
+    <p><b>Petit-déj :</b> <span id="pB"></span></p>
+    <p><b>Déjeuner :</b> <span id="pL"></span></p>
+    <p><b>Dîner :</b> <span id="pD"></span></p>
+  </div>
+
+  <div class="card">
+    <div class="row" style="justify-content:space-between"><h2 style="margin:0">Mon suivi</h2><span class="saved" id="saved">Enregistré ✓</span></div>
+
+    <div class="fld grid2">
+      <div><label for="f_w">Poids (kg)</label><input id="f_w" type="number" inputmode="decimal" step="0.1" placeholder="ex. 124,6"></div>
+      <div><label for="f_waist">Tour de taille (cm)</label><input id="f_waist" type="number" inputmode="decimal" step="0.5" placeholder="1×/mois"></div>
+    </div>
+    <p class="mut" style="margin:6px 0 0">Pesée conseillée : 1×/semaine, le matin, dans les mêmes conditions.</p>
+
+    <div class="fld"><label>Repas respectés (portions du programme)</label>
+      <div class="tog" id="meals"><button data-i="0" aria-pressed="false">Petit-déj</button><button data-i="1" aria-pressed="false">Déjeuner</button><button data-i="2" aria-pressed="false">Dîner</button></div>
+    </div>
+
+    <div class="fld"><label>Habitudes</label>
+      <div class="tog" id="habits"><button data-k="noSugar" aria-pressed="false">Sans sucré</button><button data-k="lowSalt" aria-pressed="false">Peu de sel</button><button data-k="prep" aria-pressed="false">Repas préparé</button></div>
+    </div>
+
+    <div class="fld grid2">
+      <div><label>Eau (verres)</label><div class="step" data-k="water"><button>−</button><output>0</output><button>+</button></div></div>
+      <div><label>Pauses debout</label><div class="step" data-k="breaks"><button>−</button><output>0</output><button>+</button></div></div>
+    </div>
+
+    <div class="fld grid2">
+      <div><label for="f_sport">Activité (min)</label><input id="f_sport" type="number" inputmode="numeric" placeholder="0"></div>
+      <div><label for="f_sleep">Sommeil (h)</label><input id="f_sleep" type="number" inputmode="decimal" step="0.5" placeholder="7–9"></div>
+    </div>
+
+    <div class="fld"><label for="f_knee">Douleur genoux : <b id="kneeV">0</b>/10</label><input id="f_knee" type="range" min="0" max="10" value="0" style="padding:0"></div>
+
+    <div class="fld"><label>Tension (mmHg) — matin et soir, après 5 min assis</label>
+      <div class="grid2">
+        <div><label for="f_s1">Matin : systolique</label><input id="f_s1" type="number" inputmode="numeric" placeholder="ex. 142"></div>
+        <div><label for="f_d1">Matin : diastolique</label><input id="f_d1" type="number" inputmode="numeric" placeholder="ex. 90"></div>
+        <div><label for="f_s2">Soir : systolique</label><input id="f_s2" type="number" inputmode="numeric"></div>
+        <div><label for="f_d2">Soir : diastolique</label><input id="f_d2" type="number" inputmode="numeric"></div>
+      </div>
+    </div>
+
+    <div class="fld"><label for="f_note">Note</label><textarea id="f_note" rows="2" placeholder="Faim, ressenti, écart…"></textarea></div>
+
+    <div class="fld row" style="justify-content:space-between"><span class="mut">Score du jour</span><span class="score" id="score">0/8</span></div>
+  </div>
+</section>
+
+<style>
+#chart{width:100%;height:260px;display:block}
+.stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.stats div{background:var(--bg);border-radius:12px;padding:12px}
+.stats b{display:block;font-size:22px}
+.leg{display:flex;gap:14px;flex-wrap:wrap;font-size:13px;color:var(--mut);margin-top:6px}
+.leg i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:4px;vertical-align:-1px}
+.ms{display:grid;grid-template-columns:5em 1fr 4em;gap:8px;align-items:center;font-size:14px;padding:6px 0;border-bottom:1px solid var(--line)}
+.ms .t{height:8px;border-radius:4px;background:var(--line);overflow:hidden}
+.ms .t i{display:block;height:100%;background:var(--ok)}
+</style>
+<section id="v-courbe" class="view">
+  <div class="card">
+    <h2>Courbe de poids</h2>
+    <svg id="chart" role="img" aria-label="Évolution du poids"></svg>
+    <div class="leg"><span><i style="background:var(--ac)"></i>Mes pesées</span><span><i style="background:var(--ok);opacity:.25"></i>Trajectoire du programme</span></div>
+  </div>
+  <div class="card"><h2>7 derniers jours</h2><div class="stats" id="stats"></div></div>
+  <div class="card"><h2>Jalons</h2><div id="milestones"></div></div>
+</section>
+
+<style>
+.hist{display:grid;grid-template-columns:1fr auto auto;gap:10px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line);width:100%;background:none;text-align:start;border-radius:0}
+.hist small{color:var(--mut)}
+</style>
+<section id="v-hist" class="view">
+  <div class="card"><h2>Historique</h2><div id="histList"></div></div>
+</section>
+
+<section id="v-reg" class="view">
+  <div class="card">
+    <h2>Mon profil</h2>
+    <div class="grid2">
+      <div><label for="s_start">Date de départ</label><input id="s_start" type="date"></div>
+      <div><label for="s_w0">Poids de départ (kg)</label><input id="s_w0" type="number" step="0.1"></div>
+      <div><label for="s_goal">Objectif (kg)</label><input id="s_goal" type="number" step="0.1"></div>
+      <div><label for="s_h">Taille (m)</label><input id="s_h" type="number" step="0.01"></div>
+    </div>
+  </div>
+  <div class="card">
+    <h2>Sauvegarde</h2>
+    <p class="mut">Les données restent sur ton téléphone. Exporte-les régulièrement pour ne rien perdre.</p>
+    <div class="row">
+      <button id="expJson" style="background:var(--main);color:#fff">Exporter (JSON)</button>
+      <button id="expCsv">Exporter (CSV)</button>
+      <button id="impBtn">Importer</button>
+      <input type="file" id="impFile" accept=".json,application/json" hidden>
+    </div>
+    <p class="mut" id="impMsg"></p>
+  </div>
+  <div class="card">
+    <h2>Rappels santé</h2>
+    <p class="mut">Bilan médical avant d'intensifier le sport. Pas de course, de sauts ni d'impacts au départ. Réduis ou arrête en cas de gonflement ou de douleur croissante aux genoux. Fais évaluer les ronflements (apnée du sommeil).</p>
+  </div>
+</section>
+
+<style>
+nav{position:fixed;left:0;right:0;bottom:0;display:grid;grid-template-columns:repeat(4,1fr);background:var(--card);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
+nav button{background:none;border-radius:0;height:64px;font-size:13px;color:var(--mut);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px}
+nav button svg{width:24px;height:24px;stroke:currentColor;fill:none;stroke-width:2}
+nav button.on{color:var(--main);font-weight:600}
+:root:not([data-theme=light]) nav button.on{color:light-dark(var(--main),#6fd3b5)}
+</style>
+<nav>
+  <button data-v="jour" class="on"><svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/></svg>Jour</button>
+  <button data-v="courbe"><svg viewBox="0 0 24 24"><path d="M3 20h18M5 15l4-4 4 3 6-7"/></svg>Courbe</button>
+  <button data-v="hist"><svg viewBox="0 0 24 24"><path d="M5 6h14M5 12h14M5 18h14"/></svg>Historique</button>
+  <button data-v="reg"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c1-4 4-6 8-6s7 2 8 6"/></svg>Profil</button>
+</nav>
+
+<script>
+{
+const KEY='suiviPoids_v1';
+const MENU={1:['2 œufs, pain complet 60 g, 1 orange','Riz 170 g, poisson 180 g, salade 250 g','Poulet 160 g, soupe de légumes 300 g, patate douce 120 g'],
+2:['Bouillie de mil (40 g farine), lait 200 ml, 1 œuf','Tô 180 g, sauce gombo 250 g, poisson 180 g','2 œufs, légumes 300 g, pain complet 50 g'],
+3:['Yaourt nature 200 g, avoine 40 g, papaye 150 g, 1 œuf','Niébé 150 g, riz 100 g, poisson 150 g, légumes 200 g','Poisson 160 g, légumes 300 g, patate douce 150 g'],
+4:['Omelette 2 œufs, pain 60 g, 1 fruit','Fonio 170 g, poulet 160 g, légumes 250 g','Niébé 180 g, salade 250 g, yaourt 125 g'],
+5:['2 œufs, pain 50 g, 1 orange','Tô 170 g, sauce feuilles 250 g, poisson 180 g','Poulet 150 g, salade 300 g, patate douce 120 g'],
+6:['Bouillie de mil (40 g farine), yaourt 150 g, 1 œuf','Riz 150 g, poisson 180 g, légumes 250 g','Omelette 2 œufs, haricots 120 g, légumes 250 g'],
+0:['Pain complet 60 g, omelette 2 œufs, 1 fruit','Repas familial : riz 150 g ou tô 170 g, poisson/viande maigre 180 g, légumes 250 g','Soupe de légumes 300 g, poisson 150 g, niébé 100 g']};
+const SPORT={1:'Marche ou cardio doux',2:'Mobilité et renforcement léger autorisé',3:'Marche ou vélo adapté',4:'Repos actif',5:'Marche douce et mobilité',6:'Séance un peu plus longue, sans douleur',0:'Repos'};
+const PHASES=[[2,'Mois 1–2 : marche lente sur terrain plat, mobilité douce. 5–15 min selon tolérance.'],[4,'Mois 3–4 : marche progressive, vélo adapté. Séances de 15–25 min.'],[6,'Mois 5–6 : 25–35 min de cardio + 2 séances légères de renforcement.'],[9,'Mois 7–9 : vers 150–210 min/semaine si bien toléré, sans douleur.'],[99,'Mois 10–12 : cardio adapté + renforcement 2–3×/semaine. Stabilisation.']];
+const MS=[[0,126,126],[2,122,123],[4,116,118],[6,112,114],[8,108,110],[10,104,106],[12,100,103]];
+const JOURS=['dimanche','lundi','mardi','mercredi','jeudi','vendredi','samedi'];
+
+const pad=n=>String(n).padStart(2,'0');
+const iso=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
+const parse=s=>{const[y,m,d]=s.split('-').map(Number);return new Date(y,m-1,d)};
+const today=iso(new Date());
+const $=id=>document.getElementById(id);
+const fmt=(n,d=1)=>n==null||isNaN(n)?'–':Number(n).toFixed(d).replace('.',',');
+const num=v=>{if(v===''||v==null)return null;const n=parseFloat(String(v).replace(',','.'));return isNaN(n)?null:n};
+
+let db;
+try{db=JSON.parse(localStorage.getItem(KEY))}catch(e){}
+if(!db||!db.settings)db={settings:{start:today,w0:126,goal:100,h:1.72},days:{}};
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(db))}catch(e){}};
+let cur=today;
+const day=k=>db.days[k]||(db.days[k]={meals:[false,false,false],water:0,breaks:0,knee:0});
+
+function weights(){return Object.keys(db.days).sort().filter(k=>db.days[k].w!=null).map(k=>[k,db.days[k].w])}
+function lastW(upTo){const ws=weights().filter(x=>x[0]<=upTo);return ws.length?ws[ws.length-1][1]:null}
+function monthsSince(k){return (parse(k)-parse(db.settings.start))/(864e5*30.44)}
+
+function header(){
+  const d=parse(cur),s=db.settings;
+  $('dlab').textContent=cur===today?"Aujourd'hui":JOURS[d.getDay()]+' '+d.getDate()+'/'+pad(d.getMonth()+1);
+  $('next').disabled=cur>=today;$('next').style.opacity=cur>=today?.3:1;
+  const w=lastW(cur)??s.w0, lost=s.w0-w, rest=w-s.goal;
+  $('hW').textContent=fmt(w);$('hL').textContent=fmt(lost);$('hR').textContent=fmt(Math.max(rest,0));
+  $('hBar').style.width=Math.max(0,Math.min(100,lost/(s.w0-s.goal)*100))+'%';
+  const m=monthsSince(cur),imc=w/(s.h*s.h);
+  let target='';for(let i=1;i<MS.length;i++){if(m<=MS[i][0]){const a=MS[i-1],b=MS[i],t=(m-a[0])/(b[0]-a[0]);target=fmt(a[1]+(b[1]-a[1])*t)+'–'+fmt(a[2]+(b[2]-a[2])*t);break}}
+  $('hsub').textContent='IMC '+fmt(imc)+' · Mois '+Math.max(1,Math.ceil(m||0.01))+(target?' · repère du programme : '+target+' kg':'');
+}
+
+function plan(){
+  const g=parse(cur).getDay(),m=monthsSince(cur);
+  $('pSport').textContent=SPORT[g];
+  $('pPhase').textContent=(PHASES.find(p=>m<p[0])||PHASES[4])[1];
+  [$('pB').textContent,$('pL').textContent,$('pD').textContent]=MENU[g];
+}
+
+const FIELDS={f_w:'w',f_waist:'waist',f_sport:'sport',f_sleep:'sleep',f_s1:'s1',f_d1:'d1',f_s2:'s2',f_d2:'d2'};
+function form(){
+  const x=db.days[cur]||{meals:[false,false,false],water:0,breaks:0,knee:0};
+  for(const id in FIELDS)$(id).value=x[FIELDS[id]]??'';
+  $('f_note').value=x.note||'';$('f_knee').value=x.knee||0;$('kneeV').textContent=x.knee||0;
+  document.querySelectorAll('#meals button').forEach(b=>b.setAttribute('aria-pressed',!!(x.meals||[])[b.dataset.i]));
+  document.querySelectorAll('#habits button').forEach(b=>b.setAttribute('aria-pressed',!!x[b.dataset.k]));
+  document.querySelectorAll('.step').forEach(s=>s.querySelector('output').textContent=x[s.dataset.k]||0);
+  extras(x);
+}
+function extras(x){
+  const hi=[[x.s1,x.d1],[x.s2,x.d2]].some(([s,d])=>(s||0)>=180||(d||0)>=120);
+  $('bpAlert').classList.toggle('on',hi);
+  const sc=(x.meals||[]).filter(Boolean).length+(x.noSugar?1:0)+(x.lowSalt?1:0)+(x.prep?1:0)+((x.water||0)>=6?1:0)+(((x.sport||0)>0||[0,4].includes(parse(cur).getDay()))?1:0);
+  $('score').textContent=Math.min(sc,8)+'/8';
+}
+let tm;
+function commit(){save();extras(db.days[cur]);header();const s=$('saved');s.classList.add('on');clearTimeout(tm);tm=setTimeout(()=>s.classList.remove('on'),1200)}
+
+for(const id in FIELDS)$(id).addEventListener('input',e=>{day(cur)[FIELDS[id]]=num(e.target.value);commit()});
+$('f_note').addEventListener('input',e=>{day(cur).note=e.target.value;commit()});
+$('f_knee').addEventListener('input',e=>{day(cur).knee=+e.target.value;$('kneeV').textContent=e.target.value;commit()});
+$('meals').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const x=day(cur);x.meals=x.meals||[false,false,false];x.meals[b.dataset.i]=!x.meals[b.dataset.i];b.setAttribute('aria-pressed',x.meals[b.dataset.i]);commit()});
+$('habits').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const x=day(cur);x[b.dataset.k]=!x[b.dataset.k];b.setAttribute('aria-pressed',x[b.dataset.k]);commit()});
+document.querySelectorAll('.step').forEach(s=>{const[m,,p]=s.children;const k=s.dataset.k;
+  const f=d=>{const x=day(cur);x[k]=Math.max(0,(x[k]||0)+d);s.querySelector('output').textContent=x[k];commit()};
+  m.addEventListener('click',()=>f(-1));p.addEventListener('click',()=>f(1))});
+
+function go(k){cur=k;header();plan();form()}
+$('prev').addEventListener('click',()=>{const d=parse(cur);d.setDate(d.getDate()-1);go(iso(d))});
+$('next').addEventListener('click',()=>{if(cur>=today)return;const d=parse(cur);d.setDate(d.getDate()+1);go(iso(d))});
+
+/* Courbe */
+const svg=$('chart');
+function draw(){
+  const W=svg.clientWidth||320,H=260,L=36,R=10,T=10,B=26,s=db.settings;
+  const st=parse(s.start),end=new Date(st);end.setMonth(end.getMonth()+12);
+  const ws=weights();
+  const lastD=ws.length?parse(ws[ws.length-1][0]):st;
+  const xmax=Math.max(end,lastD);
+  const vals=ws.map(x=>x[1]).concat([s.w0,s.goal,100]);
+  const ymin=Math.floor(Math.min(...vals)-2),ymax=Math.ceil(Math.max(...vals)+2);
+  const X=d=>L+(d-st)/(xmax-st)*(W-L-R),Y=v=>T+(ymax-v)/(ymax-ymin)*(H-T-B);
+  const mD=m=>{const d=new Date(st);d.setMonth(d.getMonth()+m);return d};
+  let o='';
+  for(let v=Math.ceil(ymin/5)*5;v<=ymax;v+=5)o+=`<line x1="${L}" x2="${W-R}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--line)"/><text x="${L-6}" y="${Y(v)+4}" font-size="11" text-anchor="end" fill="var(--mut)">${v}</text>`;
+  for(let m=0;m<=12;m+=2)o+=`<text x="${X(mD(m))}" y="${H-8}" font-size="11" text-anchor="middle" fill="var(--mut)">M${m}</text>`;
+  const top=MS.map(a=>X(mD(a[0]))+','+Y(a[2])).join(' '),bot=MS.slice().reverse().map(a=>X(mD(a[0]))+','+Y(a[1])).join(' ');
+  o+=`<polygon points="${top} ${bot}" fill="var(--ok)" opacity=".22"/>`;
+  o+=`<line x1="${L}" x2="${W-R}" y1="${Y(s.goal)}" y2="${Y(s.goal)}" stroke="var(--ok)" stroke-dasharray="4 4"/><text x="${W-R}" y="${Y(s.goal)-4}" font-size="11" text-anchor="end" fill="var(--ok)">Objectif ${s.goal} kg</text>`;
+  if(ws.length){o+=`<polyline fill="none" stroke="var(--ac)" stroke-width="2.5" points="${ws.map(x=>X(parse(x[0]))+','+Y(x[1])).join(' ')}"/>`;
+    o+=ws.map(x=>`<circle cx="${X(parse(x[0]))}" cy="${Y(x[1])}" r="3.5" fill="var(--ac)"/>`).join('');}
+  else o+=`<text x="${W/2}" y="${H/2}" text-anchor="middle" font-size="14" fill="var(--mut)">Saisis ta première pesée dans « Jour »</text>`;
+  svg.setAttribute('viewBox',`0 0 ${W} ${H}`);svg.innerHTML=o;
+}
+const ro=new ResizeObserver(draw);ro.observe(svg);
+
+function stats(){
+  const ks=[];for(let i=0;i<7;i++){const d=new Date();d.setDate(d.getDate()-i);ks.push(iso(d))}
+  const xs=ks.map(k=>db.days[k]).filter(Boolean);
+  const avg=a=>{a=a.filter(v=>v!=null);return a.length?a.reduce((p,c)=>p+c,0)/a.length:null};
+  const sport=xs.reduce((p,x)=>p+(x.sport||0),0);
+  const bpS=avg(xs.flatMap(x=>[x.s1,x.s2])),bpD=avg(xs.flatMap(x=>[x.d1,x.d2]));
+  const meals=xs.reduce((p,x)=>p+(x.meals||[]).filter(Boolean).length,0);
+  const items=[['Activité',sport+' min'],['Repas respectés',meals+'/21'],['Tension moyenne',bpS?Math.round(bpS)+'/'+(bpD?Math.round(bpD):'–'):'–'],['Sommeil moyen',fmt(avg(xs.map(x=>x.sleep)))+' h']];
+  $('stats').innerHTML=items.map(i=>`<div><span class="mut">${i[0]}</span><b>${i[1]}</b></div>`).join('');
+  const s=db.settings,w=lastW(today)??s.w0;
+  $('milestones').innerHTML=MS.slice(1).map(a=>{const p=Math.max(0,Math.min(100,(s.w0-w)/(s.w0-a[2])*100));return `<div class="ms"><span>Mois ${a[0]}</span><span class="t"><i style="width:${p}%"></i></span><span>${a[1]}–${a[2]}</span></div>`}).join('');
+}
+
+function hist(){
+  const ks=Object.keys(db.days).sort().reverse();
+  $('histList').innerHTML=ks.length?ks.map(k=>{const x=db.days[k],d=parse(k);
+    const bp=x.s1?` · TA ${x.s1}/${x.d1??'–'}`:'';
+    return `<button class="hist" data-k="${k}"><span>${JOURS[d.getDay()]} ${d.getDate()}/${pad(d.getMonth()+1)}/${d.getFullYear()}<br><small>${(x.meals||[]).filter(Boolean).length}/3 repas · ${x.sport||0} min${bp}</small></span><b>${x.w!=null?fmt(x.w)+' kg':''}</b><span>›</span></button>`}).join(''):'<p class="mut">Aucune saisie pour le moment.</p>';
+}
+$('histList').addEventListener('click',e=>{const b=e.target.closest('.hist');if(b){go(b.dataset.k);show('jour')}});
+
+/* Réglages */
+const S={s_start:'start',s_w0:'w0',s_goal:'goal',s_h:'h'};
+for(const id in S){$(id).value=db.settings[S[id]];$(id).addEventListener('change',e=>{const v=S[id]==='start'?e.target.value:num(e.target.value);if(v){db.settings[S[id]]=v;save();header();plan()}})}
+
+function dl(name,text,type){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type}));a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},500)}
+$('expJson').addEventListener('click',()=>dl('suivi-poids-'+today+'.json',JSON.stringify(db,null,1),'application/json'));
+$('expCsv').addEventListener('click',()=>{
+  const cols=['w','waist','sport','sleep','water','breaks','knee','s1','d1','s2','d2'];
+  const rows=[['date','poids','taille_cm','sport_min','sommeil_h','eau','pauses','douleur_genoux','tas_matin','tad_matin','tas_soir','tad_soir','repas_ok','sans_sucre','note'].join(';')];
+  for(const k of Object.keys(db.days).sort()){const x=db.days[k];rows.push([k,...cols.map(c=>x[c]??''),(x.meals||[]).filter(Boolean).length,x.noSugar?1:0,'"'+(x.note||'').replace(/"/g,'""')+'"'].join(';'))}
+  dl('suivi-poids-'+today+'.csv','﻿'+rows.join('\n'),'text/csv')});
+$('impBtn').addEventListener('click',()=>$('impFile').click());
+$('impFile').addEventListener('change',async e=>{const f=e.target.files[0];if(!f)return;
+  try{const d=JSON.parse(await f.text());if(!d.settings||!d.days)throw 0;db=d;save();for(const id in S)$(id).value=db.settings[S[id]];go(cur);$('impMsg').textContent='Import réussi : '+Object.keys(db.days).length+' jours.'}
+  catch(_){$('impMsg').textContent='Fichier invalide.'}e.target.value=''});
+
+/* Navigation */
+function show(v){document.querySelectorAll('.view').forEach(s=>s.classList.toggle('on',s.id==='v-'+v));
+  document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.v===v));
+  if(v==='courbe'){draw();stats()}if(v==='hist')hist();scrollTo(0,0)}
+document.querySelector('nav').addEventListener('click',e=>{const b=e.target.closest('button');if(b)show(b.dataset.v)});
+
+go(today);
+if('serviceWorker' in navigator){try{navigator.serviceWorker.register('sw.js').catch(()=>{})}catch(e){}}
+}
+</script>
+</body>
+</html>
